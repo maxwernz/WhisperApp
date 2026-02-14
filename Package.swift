@@ -9,7 +9,8 @@ let package = Package(
         .macOS(.v13)
     ],
     dependencies: [
-        .package(url: "https://github.com/soffes/HotKey", from: "0.2.0")
+        .package(url: "https://github.com/soffes/HotKey", from: "0.2.0"),
+        .package(url: "https://github.com/exPHAT/SwiftWhisper", branch: "master")
     ],
     targets: [
         // Targets are the basic building blocks of a package, defining a module or a test suite.
@@ -17,7 +18,11 @@ let package = Package(
         .executableTarget(
             name: "WhisperApp",
             dependencies: [
-                "HotKey"
+                "HotKey",
+                "SwiftWhisper"
+            ],
+            resources: [
+                .process("ggml-small.bin")
             ]
         ),
     ]

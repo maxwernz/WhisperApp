@@ -33,21 +33,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         audioRecorder = AudioRecorder()
         
-        // Get API Key from Environment Variable
-        guard let apiKey = ProcessInfo.processInfo.environment["OPENAI_API_KEY"] else {
-            print("ERROR: OPENAI_API_KEY environment variable not set.")
-            let alert = NSAlert()
-            alert.messageText = "Missing API Key"
-            alert.informativeText = "Please set the OPENAI_API_KEY environment variable."
-            alert.runModal()
-            NSApp.terminate(nil)
-            return
-        }
-        
-        transcriber = Transcriber(apiKey: apiKey)
+
+        // Local Transcriber does not need API Key
+        transcriber = Transcriber()
         inputInjector = InputInjector()
         hotkeyManager = HotkeyManager()
-        
         hotkeyManager.onKeyDown = { [weak self] in
             self?.toggleRecording()
         }

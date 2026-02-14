@@ -19,15 +19,17 @@ final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
     }
     
     func startRecording() throws {
-        let fileName = UUID().uuidString + ".m4a"
+        let fileName = UUID().uuidString + ".wav"
         let fileURL = temporaryDirectory.appendingPathComponent(fileName)
         currentRecordingURL = fileURL
         
         let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 12000,
+            AVFormatIDKey: Int(kAudioFormatLinearPCM),
+            AVSampleRateKey: 16000,
             AVNumberOfChannelsKey: 1,
-            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsFloatKey: false
         ]
         
         do {

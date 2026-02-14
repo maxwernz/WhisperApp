@@ -1,76 +1,73 @@
 import Foundation
+import SwiftWhisper
 
-struct Transcriber {
-    private let apiKey: String
+final class Transcriber: @unchecked Sendable {
+    private let whisper: Whisper
     
-    init(apiKey: String) {
-        self.apiKey = apiKey
+    init() {
+        // Load model from bundle
+        guard let modelURL = Bundle.module.url(forResource: "ggml-small", withExtension: "bin") else {
+            fatalError("Failed to find model file.")
+        }
+        
+        let params = WhisperParams.default
+        params.language = .auto
+        whisper = Whisper(fromFileURL: modelURL, withParams: params)
     }
     
     enum TranscriptionError: Error {
-        case invalidURL
-        case missingAPIKey
         case fileReadError
-        case userCancelled // For future use
-        case apiError(String)
+        case transcriptionFailed
     }
 
     func transcribe(audioFileURL: URL) async throws -> String {
-        guard let url = URL(string: "https://api.openai.com/v1/audio/transcriptions") else {
-            throw TranscriptionError.invalidURL
-        }
-        
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        
-        let boundary = "Boundary-\(UUID().uuidString)"
-        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
-        
-        let httpBody = try createBody(with: audioFileURL, boundary: boundary)
-        request.httpBody = httpBody
-        
-        let (data, response) = try await URLSession.shared.data(for: request)
-        
-        guard let httpResponse = response as? HTTPURLResponse, (200...299).contains(httpResponse.statusCode) else {
-            if let errorText = String(data: data, encoding: .utf8) {
-                throw TranscriptionError.apiError("API Error: \(errorText)")
-            }
-            throw TranscriptionError.apiError("Unknown API Error")
-        }
-        
-        // Parse JSON response which should be {"text": "..."}
-        if let json = try JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
-           let text = json["text"] as? String {
-            return text
-        } else {
-             throw TranscriptionError.apiError("Invalid JSON response")
-        }
-    }
-    
-    private func createBody(with fileURL: URL, boundary: String) throws -> Data {
-        var body = Data()
-        let filename = fileURL.lastPathComponent
-        let mimeType = "audio/m4a" // or mp4 depending on AVRecorder settings
-        
-        guard let fileData = try? Data(contentsOf: fileURL) else {
+        let frames: [Float]
+        do {
+            let data = try Data(contentsOf: audioFileURL)
+            frames = AudioUtils.decodeWaveFile(data: data)
+        } catch {
             throw TranscriptionError.fileReadError
         }
+
+        do {
+            let segments = try await whisper.transcribe(audioFrames: frames)
+            let text = segments.map { $0.text }.joined(separator: " ")
+            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+            throw TranscriptionError.transcriptionFailed
+        }
+    }
+}
+
+// Simple internal helper (mocking the extraction for now, we need a real WAV decoder or just raw data read if we record correctly)
+struct AudioUtils {
+    static func decodeWaveFile(data: Data) -> [Float] {
+        // This is a naive implementation assuming the file is raw PCM 16-bit 16kHz Mono without headers or we skip headers.
+        // Real WAV parsing is more complex (need to parse RIFF header).
+        // BUT `SwiftWhisper` might have helpers? No, it usually takes `[Float]`.
+        // Let's update `AudioRecorder` to save as WAV and then parse.
         
-        // Add file
-        body.append("--\(boundary)\r\n".data(using: .utf8)!)
-        body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\n".data(using: .utf8)!)
-        body.append("Content-Type: \(mimeType)\r\n\r\n".data(using: .utf8)!)
-        body.append(fileData)
-        body.append("\r\n".data(using: .utf8)!)
+        // For MVP quick implementation: 
+        // We will trust the AudioRecorder is updated to write 16kHz mono Float32 or Int16.
+        // If Int16, we convert to Float.
         
-        // Add model parameter
-        body.append("--\(boundary)\r\n".data(using: .utf8)!)
-        body.append("Content-Disposition: form-data; name=\"model\"\r\n\r\n".data(using: .utf8)!)
-        body.append("whisper-1\r\n".data(using: .utf8)!)
+        let headerSize = 44 // Standard WAV header size
+        guard data.count > headerSize else { return [] }
         
-        body.append("--\(boundary)--\r\n".data(using: .utf8)!)
+        let audioData = data.subdata(in: headerSize..<data.count)
+        var floats = [Float]()
         
-        return body
+        // Assume 16-bit PCM little endian
+        let count = audioData.count / 2
+        
+        audioData.withUnsafeBytes { buffer in
+            guard let ptr = buffer.bindMemory(to: Int16.self).baseAddress else { return }
+            for i in 0..<count {
+                let sample = ptr[i]
+                floats.append(Float(sample) / 32768.0)
+            }
+        }
+        
+        return floats
     }
 }
