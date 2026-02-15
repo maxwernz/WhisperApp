@@ -32,7 +32,17 @@ final class Transcriber: @unchecked Sendable {
         do {
             let segments = try await whisper.transcribe(audioFrames: frames)
             let text = segments.map { $0.text }.joined(separator: " ")
-            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanText = text
+                .replacingOccurrences(of: "\\[.*?\\]", with: "", options: .regularExpression)
+                .replacingOccurrences(of: "\\(.*?\\)", with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            
+            // Filter out common hallucinations if they are the only content
+            if ["Subtitle", "Subtitles", "Amara.org", "MBC", "Copyright"].contains(where: { cleanText.contains($0) }) {
+                return ""
+            }
+            
+            return cleanText
         } catch {
             throw TranscriptionError.transcriptionFailed
         }
