@@ -16,7 +16,7 @@ struct FloatingView: View {
                 .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)
                 .overlay(
                     Capsule()
-                        .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
+                        .stroke(Color.white.opacity(0.7), lineWidth: 1)
                 )
         }
         .frame(width: 200, height: 40) // Fixed window-sized frame
@@ -107,7 +107,7 @@ struct FloatingView: View {
         case .error:
             return Color.yellow
         default:
-            return isHovering ? Color.black.opacity(0.8) : Color.white.opacity(0.3)
+            return isHovering ? Color.black.opacity(0.9) : Color.black.opacity(0.85)
         }
     }
     
