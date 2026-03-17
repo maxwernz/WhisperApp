@@ -5,13 +5,14 @@ final class Transcriber: @unchecked Sendable {
     private let whisper: Whisper
     
     init() {
-        // Load model from bundle
-        guard let modelURL = Bundle.module.url(forResource: "ggml-small", withExtension: "bin") else {
-            fatalError("Failed to find model file.")
-        }
-        
+        let modelURL = ModelLocator.findBestModelURL()
+
         let params = WhisperParams.default
         params.language = .auto
+        params.print_progress = false
+        params.print_timestamps = false
+        params.suppress_non_speech_tokens = true
+        params.n_threads = Int32(max(1, ProcessInfo.processInfo.activeProcessorCount))
         whisper = Whisper(fromFileURL: modelURL, withParams: params)
     }
     
@@ -46,6 +47,55 @@ final class Transcriber: @unchecked Sendable {
         } catch {
             throw TranscriptionError.transcriptionFailed
         }
+    }
+}
+
+private enum ModelLocator {
+    private static let modelSearchOrder = [
+        "ggml-small-q5_1",
+        "ggml-small-q5_0",
+        "ggml-small-q4_1",
+        "ggml-small",
+        "ggml-base-q5_1",
+        "ggml-base",
+    ]
+
+    static func findBestModelURL() -> URL {
+        if let override = ProcessInfo.processInfo.environment["WHISPER_MODEL"],
+           let url = locateModelURL(named: override) {
+            return url
+        }
+
+        for name in modelSearchOrder {
+            if let url = locateModelURL(named: name) {
+                return url
+            }
+        }
+
+        fatalError("Failed to find a Whisper model. Add a .bin model to the app bundle or ~/Library/Application Support/WhisperApp/Models.")
+    }
+
+    private static func locateModelURL(named name: String) -> URL? {
+        if let bundled = Bundle.module.url(forResource: name, withExtension: "bin") {
+            return bundled
+        }
+
+        if let appSupport = appSupportDirectory() {
+            let url = appSupport
+                .appendingPathComponent("WhisperApp/Models", isDirectory: true)
+                .appendingPathComponent(name)
+                .appendingPathExtension("bin")
+
+            if FileManager.default.fileExists(atPath: url.path) {
+                return url
+            }
+        }
+
+        return nil
+    }
+
+    private static func appSupportDirectory() -> URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
     }
 }
 

@@ -22,7 +22,8 @@ let package = Package(
                 "SwiftWhisper"
             ],
             resources: [
-                .process("ggml-small.bin")
+                .process("ggml-small.bin"),
+                .process("ggml-small-q5_1.bin")
             ]
         ),
     ]

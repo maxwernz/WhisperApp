@@ -2,10 +2,6 @@ import Cocoa
 import SwiftUI
 import AVFoundation
 
-// Fixed window dimensions matching FloatingView
-private let kWindowWidth: CGFloat = 200
-private let kWindowHeight: CGFloat = 40
-
 @main
 struct WhisperApp {
     static func main() {
@@ -64,7 +60,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let hostingController = NSHostingController(rootView: contentView)
         
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: kWindowWidth, height: kWindowHeight),
+            contentRect: NSRect(x: 0, y: 0, width: UIConstants.floatingWindowWidth, height: UIConstants.floatingWindowHeight),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -73,12 +69,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.contentViewController = hostingController
         window.backgroundColor = .clear
         window.isOpaque = false
-        window.hasShadow = true
+        window.hasShadow = false
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         
         // Force the window to the exact size we want
-        window.setContentSize(NSSize(width: kWindowWidth, height: kWindowHeight))
+        window.setContentSize(NSSize(width: UIConstants.floatingWindowWidth, height: UIConstants.floatingWindowHeight))
         
         // Show and center
         window.orderFront(nil)
@@ -101,14 +97,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         
         guard let screen = targetScreen else { return }
         
-        // Use physical frame center for X, visible frame for Y (to respect Dock)
-        let screenFrame = screen.frame
+        // Place near the visual center, within the visible frame (avoid Dock/menu bar).
         let visibleFrame = screen.visibleFrame
-        
-        // Use known constants — windowRect.width/height can report 0 before layout
-        let x = screenFrame.midX - (kWindowWidth / 2)
-        let y = visibleFrame.minY + 20
-        
+
+        let centeredX = visibleFrame.midX - (UIConstants.floatingWindowWidth / 2)
+        let targetY = visibleFrame.minY + UIConstants.floatingWindowMargin
+
+        let x = min(max(visibleFrame.minX, centeredX), visibleFrame.maxX - UIConstants.floatingWindowWidth)
+        let y = min(max(visibleFrame.minY, targetY), visibleFrame.maxY - UIConstants.floatingWindowHeight)
+
         window.setFrameOrigin(NSPoint(x: x, y: y))
     }
     
