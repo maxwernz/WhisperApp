@@ -12,10 +12,6 @@ struct FloatingView: View {
                 .clipShape(Capsule())
                 .overlay(
                     Capsule()
-                        .strokeBorder(outlineDark, lineWidth: 1.8)
-                )
-                .overlay(
-                    Capsule()
                         .strokeBorder(outlineLight, lineWidth: 0.9)
                 )
         }
@@ -157,12 +153,8 @@ struct FloatingView: View {
         )
     }
 
-    var outlineDark: Color {
-        Color.black.opacity(0.7)
-    }
-
     var outlineLight: Color {
-        Color.white.opacity(0.75)
+        Color.black
     }
 
 
@@ -183,14 +175,7 @@ struct FloatingView: View {
     }
 
     var stateTextColor: Color {
-        switch state.status {
-        case .transcribing:
-            return Color.secondary
-        case .idle:
-            return Color.secondary
-        default:
-            return Color.primary
-        }
+        return Color.white
     }
 
     @ViewBuilder
@@ -200,7 +185,7 @@ struct FloatingView: View {
             Image(systemName: "mic.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(Color.white)
         case .recording:
             RecordingIndicator()
         case .transcribing:
@@ -208,7 +193,7 @@ struct FloatingView: View {
         case .error:
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(Color.white)
         }
     }
 }

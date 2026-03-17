@@ -18,12 +18,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var audioRecorder: AudioRecorder!
     var transcriber: Transcriber!
     var inputInjector: InputInjector!
+    var liveTranscriber: LiveTranscriber!
     var hotkeyManager: HotkeyManager!
     
     var window: NSWindow!
     var appState = AppState()
-    
+
     var isRecording = false
+    private let liveTranscriptionMode: LiveTranscriptionMode = .balanced
     
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Initialize Components
@@ -36,10 +38,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         setupFloatingWindow()
         
         audioRecorder = AudioRecorder()
-        
+
         // Local Transcriber does not need API Key
         transcriber = Transcriber()
         inputInjector = InputInjector()
+        liveTranscriber = LiveTranscriber(
+            transcriber: transcriber,
+            inputInjector: inputInjector,
+            config: LiveTranscriptionConfig.forMode(liveTranscriptionMode)
+        )
+        let liveTranscriber = liveTranscriber
+        audioRecorder.onSampleBuffer = { samples in
+            Task {
+                await liveTranscriber.appendSamples(samples)
+            }
+        }
         
         // Wire up validation and actions
         appState.toggleRecordingAction = { [weak self] in
@@ -151,6 +164,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             isRecording = true
             appState.status = .recording
             statusItem.button?.image = NSImage(systemSymbolName: "record.circle", accessibilityDescription: "Recording")
+            Task {
+                await liveTranscriber.start()
+            }
             NSSound(named: "Tink")?.play()
         } catch {
             print("Failed to start recording: \(error)")
@@ -158,8 +174,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
     
     func stopRecording() {
-        guard let fileURL = audioRecorder.stopRecording() else { return }
+        let fileURL = audioRecorder.stopRecording()
         isRecording = false
+        Task {
+            await liveTranscriber.stop()
+        }
+
+        guard let fileURL else { return }
         
         appState.status = .transcribing
         statusItem.button?.image = NSImage(systemSymbolName: "hourglass", accessibilityDescription: "Transcribing")
@@ -170,9 +191,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 let text = try await transcriber.transcribe(audioFileURL: fileURL)
                 print("Transcribed text: \(text)")
                 
-                if !text.isEmpty {
-                    inputInjector.inject(text)
-                }
+                await liveTranscriber.applyFinalText(text)
                 appState.status = .idle
                 statusItem.button?.image = NSImage(systemSymbolName: "mic", accessibilityDescription: "Idle")
             } catch {

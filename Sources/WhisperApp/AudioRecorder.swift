@@ -1,55 +1,66 @@
 import AVFoundation
 import Foundation
 
-@MainActor
-final class AudioRecorder: NSObject, AVAudioRecorderDelegate {
-    private var audioRecorder: AVAudioRecorder?
+final class AudioRecorder: NSObject {
+    private var audioEngine: AVAudioEngine?
+    private var audioFile: AVAudioFile?
     private let temporaryDirectory = FileManager.default.temporaryDirectory
-    
+    private let targetFormat = AVAudioFormat(
+        commonFormat: .pcmFormatFloat32,
+        sampleRate: 16000,
+        channels: 1,
+        interleaved: false
+    )
+
+    var onSampleBuffer: (([Float]) -> Void)?
+
     // We'll store the URL of the current recording here
     private(set) var currentRecordingURL: URL?
-    
-    override init() {
-        super.init()
-        // Initialize session (though for CLI apps AVAudioSession is sometimes tricky or not needed the same way as iOS, 
-        // but explicit requestRecordPermission is good practice or just rely on system prompt).
-        // On macOS, we don't strictly calculate AVAudioSession the same way as iOS for some things, but let's stick to standard AVFoundation.
-        // Actually, AVAudioSession is available on macOS since 10.14? Wait, AVAudioSession IS available on macOS.
-        // However, for a CLI/Menu bar app, we might just use AVCaptureDevice if needed, but AVAudioRecorder is standard.
-    }
-    
+
     func startRecording() throws {
         let fileName = UUID().uuidString + ".wav"
         let fileURL = temporaryDirectory.appendingPathComponent(fileName)
         currentRecordingURL = fileURL
-        
-        let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatLinearPCM),
-            AVSampleRateKey: 16000,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsBigEndianKey: false,
-            AVLinearPCMIsFloatKey: false
-        ]
-        
-        do {
-            audioRecorder = try AVAudioRecorder(url: fileURL, settings: settings)
-            audioRecorder?.delegate = self
-            if audioRecorder?.record() == true {
-                print("Recording started at \(fileURL.path)")
-            } else {
-                throw NSError(domain: "AudioRecorder", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to start recording"])
-            }
-        } catch {
-            print("Error setting up audio recorder: \(error)")
-            throw error
+
+        let engine = AVAudioEngine()
+        let input = engine.inputNode
+
+        guard let targetFormat = targetFormat else {
+            throw NSError(domain: "AudioRecorder", code: 2, userInfo: [NSLocalizedDescriptionKey: "Failed to create target audio format"]) 
         }
+
+        audioFile = try AVAudioFile(forWriting: fileURL, settings: targetFormat.settings)
+
+        input.installTap(onBus: 0, bufferSize: 1024, format: targetFormat) { [weak self] buffer, _ in
+            self?.handleTap(buffer: buffer)
+        }
+
+        engine.prepare()
+        try engine.start()
+        audioEngine = engine
+
+        print("Recording started at \(fileURL.path)")
     }
-    
+
     func stopRecording() -> URL? {
-        audioRecorder?.stop()
-        audioRecorder = nil
+        audioEngine?.inputNode.removeTap(onBus: 0)
+        audioEngine?.stop()
+        audioEngine = nil
+        audioFile = nil
         print("Recording stopped.")
         return currentRecordingURL
+    }
+
+    private func handleTap(buffer: AVAudioPCMBuffer) {
+        do {
+            try audioFile?.write(from: buffer)
+        } catch {
+            print("Audio file write error: \(error)")
+        }
+
+        guard let channelData = buffer.floatChannelData else { return }
+        let frameLength = Int(buffer.frameLength)
+        let samples = Array(UnsafeBufferPointer(start: channelData[0], count: frameLength))
+        onSampleBuffer?(samples)
     }
 }
